@@ -226,9 +226,79 @@ streampulse/
 
 ---
 
+## Нагрузочное тестирование
+
+Перед запуском подними стек: `make up`
+
+### Vegeta
+
+```bash
+# установка
+go install github.com/tsenart/vegeta@latest
+export PATH="$(go env GOPATH)/bin:$PATH"
+
+# быстрый прогон
+make load-test-quick
+
+# более тяжёлый прогон
+make load-test
+
+# отчёт + график latency
+make load-test-report
+```
+
+Ручной запуск:
+
+```bash
+./scripts/load/run-vegeta.sh 500 10s
+./scripts/load/run-vegeta.sh 5000 60s
+```
+
+**Пример результата (500 RPS, 10s):**
+
+| Метрика | Значение |
+|---------|----------|
+| Success | 100% |
+| Status codes | `202` |
+| Latency p99 | ~2 ms |
+| Throughput | ~500 RPS |
+
+### k6 (ramp-up по RPS)
+
+Сценарий использует `ramping-arrival-rate` — нагрузка задаётся в **запросах/сек**, как в vegeta.
+Не путать с VU: 5000 VU с коротким `sleep` дают десятки тысяч RPS и на локальной машине вызывают `EOF`.
+
+```bash
+brew install k6
+
+# локальный прогон (до 2000 RPS)
+make load-test-k6-quick
+
+# стресс-прогон (до 5000 RPS, может упираться в Docker/macOS)
+make load-test-k6
+```
+
+Переопределить URL и потолок RPS:
+
+```bash
+INGESTION_URL=http://localhost:8080 K6_MAX_RATE=1500 k6 run scripts/load/k6-heartbeat.js
+```
+
+### Интерпретация
+
+| Метрика | Что значит | Цель из ТЗ |
+|---------|------------|------------|
+| **RPS / http_reqs** | Запросов в секунду на запись | до 100k |
+| **p99 latency** | 99% запросов быстрее этого значения | < 50 ms |
+| **Success / http_req_failed** | Доля успешных запросов | ~100% |
+
+> **Примечание:** 100k RPS на одной машине обычно недостижимо. Для production нужны несколько инстансов Ingestion, партиции Kafka и горизонтальное масштабирование Analytics.
+
+---
+
 ## Roadmap
 
-- [ ] Нагрузочное тестирование (vegeta / k6)
+- [x] Нагрузочное тестирование (vegeta / k6)
 - [ ] Prometheus metrics
 - [ ] CI/CD pipeline
 - [ ] ClickHouse для аналитики больших объёмов
