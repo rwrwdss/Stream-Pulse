@@ -1,4 +1,4 @@
-.PHONY: proto build test lint up down tidy load-test-quick load-test load-test-report load-test-k6
+.PHONY: proto build test lint up down tidy load-test-quick load-test load-test-report load-test-k6 load-test-k6-quick
 
 PROTO_DIR := api/proto
 GEN_DIR := api/gen
@@ -42,5 +42,8 @@ load-test-report:
 	@echo "Report: .load-results/latency.html"
 
 load-test-k6:
-	k6 run scripts/load/k6-heartbeat.js
+	K6_MAX_RATE=5000 k6 run scripts/load/k6-heartbeat.js
+
+load-test-k6-quick:
+	K6_MAX_RATE=2000 k6 run scripts/load/k6-heartbeat.js
 
