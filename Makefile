@@ -1,4 +1,4 @@
-.PHONY: proto build test lint up down tidy
+.PHONY: proto build test lint up down tidy load-test-quick load-test load-test-report load-test-k6
 
 PROTO_DIR := api/proto
 GEN_DIR := api/gen
@@ -28,3 +28,19 @@ up:
 
 down:
 	docker compose -f deployments/docker-compose.yaml down
+
+load-test-quick:
+	./scripts/load/run-vegeta.sh 1000 30s
+
+load-test:
+	./scripts/load/run-vegeta.sh 5000 60s
+
+load-test-report:
+	@mkdir -p .load-results
+	./scripts/load/run-vegeta.sh 1000 30s .load-results/vegeta.bin
+	@PATH="$$(go env GOPATH)/bin:$$PATH" vegeta plot .load-results/vegeta.bin > .load-results/latency.html
+	@echo "Report: .load-results/latency.html"
+
+load-test-k6:
+	k6 run scripts/load/k6-heartbeat.js
+

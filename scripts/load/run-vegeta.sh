@@ -25,4 +25,10 @@ vegeta_bin() {
 VEGETA="$(vegeta_bin)"
 
 echo "Running vegeta: rate=$RATE duration=$DURATION"
-"$VEGETA" attack -rate="$RATE" -duration="$DURATION" -targets=scripts/load/targets.txt | "$VEGETA" report
+OUTPUT="${3:-}"
+if [[ -n "$OUTPUT" ]]; then
+	mkdir -p "$(dirname "$OUTPUT")"
+	"$VEGETA" attack -rate="$RATE" -duration="$DURATION" -targets=scripts/load/targets.txt | tee "$OUTPUT" | "$VEGETA" report
+else
+	"$VEGETA" attack -rate="$RATE" -duration="$DURATION" -targets=scripts/load/targets.txt | "$VEGETA" report
+fi
