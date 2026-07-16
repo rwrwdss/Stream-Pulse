@@ -12,6 +12,7 @@ import (
 	"github.com/streampulse/streampulse/internal/analytics/usecase"
 	"github.com/streampulse/streampulse/internal/pkg/config"
 	"github.com/streampulse/streampulse/internal/pkg/logger"
+	"github.com/streampulse/streampulse/internal/pkg/retry"
 	"github.com/streampulse/streampulse/internal/pkg/shutdown"
 	"github.com/streampulse/streampulse/internal/pkg/workerpool"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,6 +38,9 @@ func main() {
 	ctx, cancel := shutdown.Context(context.Background())
 	defer cancel()
 
+	startupCtx, startupCancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer startupCancel()
+
 	pgConfig, err := pgxpool.ParseConfig(pgCfg.DSN)
 	if err != nil {
 		log.Fatal("postgres parse config", zap.Error(err))
@@ -46,8 +50,19 @@ func main() {
 	pgConfig.MaxConnLifetime = pgCfg.MaxConnLifetime
 	pgConfig.MaxConnIdleTime = pgCfg.MaxConnIdleTime
 
-	pgPool, err := pgxpool.NewWithConfig(ctx, pgConfig)
-	if err != nil {
+	var pgPool *pgxpool.Pool
+	if err := retry.Do(startupCtx, 30, 2*time.Second, func() error {
+		pool, err := pgxpool.NewWithConfig(startupCtx, pgConfig)
+		if err != nil {
+			return err
+		}
+		if err := pool.Ping(startupCtx); err != nil {
+			pool.Close()
+			return err
+		}
+		pgPool = pool
+		return nil
+	}); err != nil {
 		log.Fatal("postgres connect", zap.Error(err))
 	}
 	defer pgPool.Close()
@@ -62,7 +77,9 @@ func main() {
 	})
 	defer redisClient.Close()
 
-	if err := redisClient.Ping(ctx).Err(); err != nil {
+	if err := retry.Do(startupCtx, 30, 2*time.Second, func() error {
+		return redisClient.Ping(startupCtx).Err()
+	}); err != nil {
 		log.Fatal("redis ping", zap.Error(err))
 	}
 

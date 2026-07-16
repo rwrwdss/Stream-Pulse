@@ -20,11 +20,22 @@ services:
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:29092"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
   redis:
     image: redis:7.4-alpine
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   postgres:
     image: postgres:16-alpine
@@ -36,13 +47,20 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streampulse -d streampulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   ingestion:
     build:
       context: ..
       dockerfile: build/Dockerfile.ingestion
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
     environment:
       INGESTION_PORT: 8080
       KAFKA_BROKERS: kafka:29092
@@ -55,9 +73,13 @@ services:
       context: ..
       dockerfile: build/Dockerfile.analytics
     depends_on:
-      - kafka
-      - redis
-      - postgres
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
     environment:
       ANALYTICS_PORT: 9090
       KAFKA_BROKERS: kafka:29092
@@ -76,6 +98,7 @@ services:
       dockerfile: build/Dockerfile.dashboard
     depends_on:
       - analytics
+    restart: unless-stopped
     environment:
       DASHBOARD_PORT: 8081
       ANALYTICS_GRPC_ADDR: analytics:9090
